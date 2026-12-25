@@ -40,7 +40,7 @@ def pos(o,xyz,t): o.location=xyz; key(o,"location",t)
 def rot(o,xyz,t): o.rotation_euler=xyz; key(o,"rotation_euler",t)
 def scale(o,xyz,t): o.scale=xyz; key(o,"scale",t)
 def material(name,color,rough=.65,metal=0):
-    m=bpy.data.materials.new(name); m.diffuse_color=(*color,1); m.use_nodes=True
+    m=bpy.data.materials.new(name); m.use_fake_user=True; m.diffuse_color=(*color,1); m.use_nodes=True
     n=m.node_tree.nodes.get("Principled BSDF"); n.inputs["Base Color"].default_value=(*color,1)
     n.inputs["Roughness"].default_value=rough; n.inputs["Metallic"].default_value=metal
     return m
