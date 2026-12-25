@@ -1,0 +1,113 @@
+name: Blender render benchmark
+on:
+  pull_request:
+    paths:
+      - '**.py'
+      - '.github/workflows/render-test.yml'
+  workflow_dispatch:
+    inputs:
+      script:
+        description: 'Trusted scene script relative to repo (auto = generate.py, otherwise smoke test)'
+        default: 'auto'
+        required: true
+        type: string
+      seconds:
+        default: '12'
+        required: true
+        type: string
+      fps:
+        default: '12'
+        required: true
+        type: string
+      width:
+        default: '360'
+        required: true
+        type: string
+      height:
+        default: '640'
+        required: true
+        type: string
+      samples:
+        default: '6'
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: render-test-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  render:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Install official Blender LTS and FFmpeg
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends ffmpeg libx11-6 libxi6 libxrender1 libxxf86vm1 libgl1 libxkbcommon0 libsm6 libice6
+          cd "$RUNNER_TEMP"
+          version=4.5.17
+          archive="blender-$version-linux-x64.tar.xz"
+          base="https://download.blender.org/release/Blender4.5"
+          curl --fail --location --retry 3 "$base/$archive" -o "$archive"
+          curl --fail --location --retry 3 "$base/blender-$version.sha256" -o blender.sha256
+          awk -v name="$archive" '$NF == name || $NF == "*"name {print $1 "  " name}' blender.sha256 > expected.sha256
+          test -s expected.sha256
+          sha256sum --check expected.sha256
+          tar -xJf "$archive"
+          blender_dir="$RUNNER_TEMP/blender-$version-linux-x64"
+          "$blender_dir/blender" --version | head -n 1
+          echo "$blender_dir" >> "$GITHUB_PATH"
+          ffmpeg -version | head -n 1
+      - name: Render and verify
+        shell: bash
+        env:
+          SCRIPT: ${{ inputs.script || 'auto' }}
+          SECONDS_INPUT: ${{ inputs.seconds || '' }}
+          FPS_INPUT: ${{ inputs.fps || '' }}
+          WIDTH_INPUT: ${{ inputs.width || '' }}
+          HEIGHT_INPUT: ${{ inputs.height || '' }}
+          SAMPLES_INPUT: ${{ inputs.samples || '' }}
+        run: |
+          set -euo pipefail
+          if [[ -f generate.py ]]; then
+            seconds="${SECONDS_INPUT:-12}"
+            fps="${FPS_INPUT:-12}"
+            width="${WIDTH_INPUT:-360}"
+            height="${HEIGHT_INPUT:-640}"
+            samples="${SAMPLES_INPUT:-6}"
+          else
+            seconds="${SECONDS_INPUT:-2}"
+            fps="${FPS_INPUT:-8}"
+            width="${WIDTH_INPUT:-270}"
+            height="${HEIGHT_INPUT:-480}"
+            samples="${SAMPLES_INPUT:-4}"
+          fi
+          python3 render.py --script "$SCRIPT" --seconds "$seconds" --fps "$fps" --width "$width" --height "$height" --samples "$samples" --out render-output 2>&1 | tee render.log
+      - name: Upload video and QA files
+        if: success()
+        uses: actions/upload-artifact@v6
+        with:
+          name: rendered-video
+          path: |
+            render-output/video.mp4
+            render-output/contact-sheet.png
+            render-output/report.json
+            render.log
+          retention-days: 3
+          if-no-files-found: error
+          compression-level: 0
+      - name: Upload failed render log
+        if: failure()
+        uses: actions/upload-artifact@v6
+        with:
+          name: failed-render-log
+          path: render.log
+          if-no-files-found: ignore
+          retention-days: 3
