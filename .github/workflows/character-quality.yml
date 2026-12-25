@@ -1,0 +1,80 @@
+name: V2 rigged character quality test
+on:
+  pull_request:
+    paths:
+      - 'v2/**'
+      - '.github/workflows/character-quality.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: character-quality-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  character-preview:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Install official Blender LTS and FFmpeg
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends ffmpeg libx11-6 libxi6 libxrender1 libxxf86vm1 libgl1 libxkbcommon0 libsm6 libice6
+          cd "$RUNNER_TEMP"
+          version=4.5.17
+          archive="blender-$version-linux-x64.tar.xz"
+          base="https://download.blender.org/release/Blender4.5"
+          curl --fail --location --retry 3 "$base/$archive" -o "$archive"
+          curl --fail --location --retry 3 "$base/blender-$version.sha256" -o blender.sha256
+          awk -v name="$archive" '$NF == name || $NF == "*"name {print $1 "  " name}' blender.sha256 > expected.sha256
+          test -s expected.sha256
+          sha256sum --check expected.sha256
+          tar -xJf "$archive"
+          blender_dir="$RUNNER_TEMP/blender-$version-linux-x64"
+          "$blender_dir/blender" --version | head -n 1
+          echo "$blender_dir" >> "$GITHUB_PATH"
+          ffmpeg -version | head -n 1
+      - name: Install verified MPFB 2.0.18 and CC0 character packs
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl --fail --location --retry 2 "https://extensions.blender.org/download/sha256:c075b3e9b94b8e5556a5f03f4653602d02ea306de08126e8f55ed6dee28a2dad/add-on-mpfb-v2.0.18.zip" -o mpfb.zip
+          echo 'c075b3e9b94b8e5556a5f03f4653602d02ea306de08126e8f55ed6dee28a2dad  mpfb.zip' | sha256sum -c -
+          blender --command extension install-file -r user_default -e "$RUNNER_TEMP/mpfb.zip"
+          curl --fail --location --retry 2 --max-time 240 'https://files.makehumancommunity.org/asset_packs/makehuman_system_assets/makehuman_system_assets_cc0.zip' -o human.zip
+          curl --fail --location --retry 2 --max-time 60 'https://files.makehumancommunity.org/functional/faceunits01.zip' -o face.zip
+          echo "MPFB_SYSTEM_PACK=$RUNNER_TEMP/human.zip" >> "$GITHUB_ENV"
+          echo "MPFB_FACE_PACK=$RUNNER_TEMP/face.zip" >> "$GITHUB_ENV"
+      - name: Render six-second portrait quality test
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 render.py --script v2/character_preview.py --out render-output --seconds 6 --fps 8 --width 360 --height 640 --samples 8 2>&1 | tee render.log
+      - name: Upload quality-test video and QA
+        if: success()
+        uses: actions/upload-artifact@v6
+        with:
+          name: rigged-character-preview
+          path: |
+            render-output/video.mp4
+            render-output/contact-sheet.png
+            render-output/report.json
+            render-output/character-report.json
+            render.log
+          retention-days: 3
+          if-no-files-found: error
+          compression-level: 0
+      - name: Upload failed log
+        if: failure()
+        uses: actions/upload-artifact@v6
+        with:
+          name: character-test-log
+          path: render.log
+          if-no-files-found: ignore
+          retention-days: 3
