@@ -40,7 +40,7 @@ jobs:
   render:
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v6
         with:
@@ -50,7 +50,7 @@ jobs:
         run: |
           set -euo pipefail
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends ffmpeg libx11-6 libxi6 libxrender1 libxxf86vm1 libgl1 libxkbcommon0 libsm6 libice6
+          sudo apt-get install -y --no-install-recommends ffmpeg fonts-noto-core libx11-6 libxi6 libxrender1 libxxf86vm1 libgl1 libxkbcommon0 libsm6 libice6
           cd "$RUNNER_TEMP"
           version=4.5.17
           archive="blender-$version-linux-x64.tar.xz"
@@ -77,11 +77,11 @@ jobs:
         run: |
           set -euo pipefail
           if [[ -f generate.py ]]; then
-            seconds="${SECONDS_INPUT:-12}"
-            fps="${FPS_INPUT:-12}"
-            width="${WIDTH_INPUT:-360}"
-            height="${HEIGHT_INPUT:-640}"
-            samples="${SAMPLES_INPUT:-6}"
+            seconds="${SECONDS_INPUT:-30}"
+            fps="${FPS_INPUT:-8}"
+            width="${WIDTH_INPUT:-270}"
+            height="${HEIGHT_INPUT:-480}"
+            samples="${SAMPLES_INPUT:-4}"
           else
             seconds="${SECONDS_INPUT:-2}"
             fps="${FPS_INPUT:-8}"
@@ -99,6 +99,7 @@ jobs:
             render-output/video.mp4
             render-output/contact-sheet.png
             render-output/report.json
+            render-output/dialogue.srt
             render.log
           retention-days: 3
           if-no-files-found: error
