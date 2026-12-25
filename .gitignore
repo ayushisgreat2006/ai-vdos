@@ -1,0 +1,6 @@
+render-output/
+render.log
+__pycache__/
+.env
+.env.*
+!.env.example
