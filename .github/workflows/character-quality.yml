@@ -1,4 +1,4 @@
-name: V2 rigged character quality test
+name: V2 detailed 30-second village story
 on:
   pull_request:
     paths:
@@ -14,7 +14,7 @@ jobs:
   character-preview:
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
-    timeout-minutes: 35
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v6
         with:
@@ -24,7 +24,7 @@ jobs:
         run: |
           set -euo pipefail
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends ffmpeg libx11-6 libxi6 libxrender1 libxxf86vm1 libgl1 libxkbcommon0 libsm6 libice6
+          sudo apt-get install -y --no-install-recommends ffmpeg fonts-noto-core libx11-6 libxi6 libxrender1 libxxf86vm1 libgl1 libxkbcommon0 libsm6 libice6
           cd "$RUNNER_TEMP"
           version=4.5.17
           archive="blender-$version-linux-x64.tar.xz"
@@ -51,21 +51,21 @@ jobs:
           curl --fail --location --retry 2 --max-time 60 'https://files.makehumancommunity.org/functional/faceunits01.zip' -o face.zip
           echo "MPFB_SYSTEM_PACK=$RUNNER_TEMP/human.zip" >> "$GITHUB_ENV"
           echo "MPFB_FACE_PACK=$RUNNER_TEMP/face.zip" >> "$GITHUB_ENV"
-      - name: Render six-second portrait quality test
+      - name: Render 30-second V2 story
         shell: bash
         run: |
           set -euo pipefail
-          python3 render.py --script v2/character_preview.py --out render-output --seconds 6 --fps 8 --width 360 --height 640 --samples 8 2>&1 | tee render.log
-      - name: Upload quality-test video and QA
+          python3 render.py --script v2/story.py --out render-output --seconds 30 --fps 12 --width 432 --height 768 --samples 6 2>&1 | tee render.log
+      - name: Upload V2 story video and QA
         if: success()
         uses: actions/upload-artifact@v6
         with:
-          name: rigged-character-preview
+          name: v2-story-video
           path: |
             render-output/video.mp4
             render-output/contact-sheet.png
             render-output/report.json
-            render-output/character-report.json
+            render-output/dialogue.srt
             render.log
           retention-days: 3
           if-no-files-found: error
