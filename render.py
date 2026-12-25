@@ -50,9 +50,12 @@ def main():
         try: os.link(file,target)
         except OSError: shutil.copyfile(file,target)
     video=out/"video.mp4"
-    command(["ffmpeg","-hide_banner","-loglevel","warning","-y","-framerate",str(a.fps),
-             "-i",normalized/"frame_%06d.png","-frames:v",str(expected),"-c:v","libx264",
-             "-pix_fmt","yuv420p","-crf","19","-movflags","+faststart",video])
+    encode=["ffmpeg","-hide_banner","-loglevel","warning","-y","-framerate",str(a.fps),"-i",normalized/"frame_%06d.png"]
+    subtitle=out/"dialogue.srt"
+    if subtitle.is_file():
+        safe_path=str(subtitle).replace("\\","/").replace(":","\\:").replace("'","\\'")
+        encode+=["-vf",f"subtitles='{safe_path}':force_style='FontName=Noto Sans Devanagari,FontSize=16,Outline=2,Shadow=0,Alignment=2,MarginV=32'"]
+    command(encode+["-frames:v",str(expected),"-c:v","libx264","-pix_fmt","yuv420p","-crf","19","-movflags","+faststart",video])
     probe = json.loads(subprocess.check_output(["ffprobe","-v","error","-count_frames","-show_streams","-show_format","-of","json",str(video)],text=True))
     streams = [s for s in probe["streams"] if s["codec_type"]=="video"]
     if len(streams)!=1: raise SystemExit("Expected one video stream")
